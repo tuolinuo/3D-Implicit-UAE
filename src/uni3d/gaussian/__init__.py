@@ -1,1 +1,1 @@
-"""GaussianDiT 接入:数据准备、编码、微调、评测。官方仓库只读,只调用它的接口。"""
+"""GaussianDiT integration: data prep, official stores, latents, finetuning, VAE finetuning, eval, and inference."""

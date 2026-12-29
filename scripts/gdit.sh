@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用法: ./scripts/gdit.sh {prepare|latents|pack|train|eval} ...   (用法与 mv.sh 类似)
+# Usage: ./scripts/gdit.sh {prepare|official|latents|pack|train|train-vae|eval|infer} ...
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 if [[ -f $HOME/gd_env.sh ]]; then source "$HOME/gd_env.sh"; fi
 set -euo pipefail
