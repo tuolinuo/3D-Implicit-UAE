@@ -24,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--min-gaussians", type=int, default=None, help="Override per-domain minimum Gaussian count")
     s.add_argument("--workers", type=int, default=4)
     s.add_argument("--strict-manifest", action="store_true", help="Exclude tiles absent from V4 mv8/mv16 manifests")
+    s.add_argument("--val-as-test", action="store_true", help="No V4 test manifest (matrixcity): promote manifest val tile(s) to proxy test; implies --strict-manifest")
     s.add_argument(
         "--dedup-policy",
         choices=("disambiguate", "first"),

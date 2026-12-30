@@ -61,5 +61,30 @@ class TestPrepareLimitSparseFallback(unittest.TestCase):
             self.assertEqual(sum(1 for r in recs if r["split"] == "test"), 1)
 
 
+    def test_val_as_test_promotes_manifest_val_when_test_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            root = base / "v4"
+            self._make_root(root)
+            # Simulate matrixcity: manifest has train+val but no test.
+            (root / "subsets/mv8/test.jsonl").write_text("", encoding="utf-8")
+            out = base / "out_valtest"
+            a = types.SimpleNamespace(
+                root=str(root), out=str(out), dataset="sciart", limit=None,
+                min_gaussians=32, workers=1, strict_manifest=False, dedup_policy="disambiguate",
+                val_as_test=True,
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                data_mod.prepare(a)
+            log = buf.getvalue()
+            self.assertIn("val→test", log)
+            self.assertIn("VAL-AS-TEST", log)
+            self.assertIn("PREPARE OK train=3 val=1 test=1", log)
+            test_lines = [json.loads(l) for l in (out / "manifests/test.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+            self.assertEqual(len(test_lines), 1)
+            self.assertIn("val0", json.dumps(test_lines[0]))
+            self.assertEqual((out / "manifests/val.jsonl").read_text(encoding="utf-8"), (out / "manifests/test.jsonl").read_text(encoding="utf-8"))
+
 if __name__ == "__main__":
     unittest.main()

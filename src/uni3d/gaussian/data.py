@@ -207,9 +207,19 @@ def v4_splits(root, rows):
     return found
 
 
-def assign_splits(root, rows, strict_manifest=False):
+def assign_splits(root, rows, strict_manifest=False, val_as_test=False):
     found = v4_splits(root, rows)
     total_keys = len({r["gs_key"] for r in rows})
+    if val_as_test:
+        # matrixcity has no V4 test manifest: use its manifest val tile(s) as proxy test.
+        has_test = any(v == "test" for v in found.values())
+        n_val = sum(v == "val" for v in found.values())
+        if not has_test and n_val:
+            found = {k: ("test" if v == "val" else v) for k, v in found.items()}
+            source = f"V4 清单 val→test 代理({len(found)}/{total_keys} 个瓦片有记录, 无 test)"
+        else:
+            source = f"V4 清单 val-as-test({len(found)}/{total_keys} 个瓦片有记录)"
+        return dict(found), source
     if strict_manifest:
         out = dict(found)
         unlisted = total_keys - len(out)
@@ -319,13 +329,16 @@ def prepare(a):
 
     dedup_policy = getattr(a, "dedup_policy", "disambiguate")
     strict_manifest = bool(getattr(a, "strict_manifest", False))
+    val_as_test = bool(getattr(a, "val_as_test", False))
+    if val_as_test:
+        strict_manifest = True  # only manifest-covered tiles can be re-split without a test manifest
     min_override = getattr(a, "min_gaussians", None)
 
     entries, dup_stats = _dedup_rows(rows, policy=dedup_policy)
     if dup_stats["exact_dropped"] or dup_stats["distinct_groups"]:
         print(f"[DUP] summary: {dup_stats}", flush=True)
 
-    splits, source = assign_splits(root, [r for r, _ in entries], strict_manifest=strict_manifest)
+    splits, source = assign_splits(root, [r for r, _ in entries], strict_manifest=strict_manifest, val_as_test=val_as_test)
     unlisted_skipped = 0
     if strict_manifest:
         kept = []
@@ -436,6 +449,11 @@ def prepare(a):
         s: len([l for l in (out / f"manifests/{s}.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()])
         for s in SPLITS
     }
+    if val_as_test and count['val'] == 0 and count['test'] > 0:
+        # latents/pack expect all three manifests; duplicate the promoted test manifest as val.
+        shutil.copyfile(out / "manifests/test.jsonl", out / "manifests/val.jsonl")
+        count["val"] = count["test"]
+        print("VAL-AS-TEST: copied manifests/test.jsonl -> manifests/val.jsonl (matrixcity proxy test)", flush=True)
     if failed or not all(count.values()):
         raise SystemExit(
             f"PREPARE FAILED: failed={len(failed)} scenes={count} unlisted_skipped={unlisted_skipped}"
