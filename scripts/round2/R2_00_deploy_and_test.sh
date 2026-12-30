@@ -13,8 +13,10 @@ LOG_DIR="${LOG_DIR:-$HOME/gd/logs}"
 PY="${PY:-python}"
 
 if [ -f "$HOME/gd_env.sh" ]; then
+  set +u  # conda activate 里可能引用未定义的 CONDA_PREFIX；set -u 下会报 unbound variable
   # shellcheck disable=SC1090
   source "$HOME/gd_env.sh"
+  set -u
 fi
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/round2_00_deploy.log"

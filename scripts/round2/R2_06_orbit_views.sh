@@ -21,7 +21,11 @@ ORBIT_GIF="${ORBIT_GIF:-0}"
 LOG_DIR="$GD_ROOT/logs"
 OUT_BASE="$GD_ROOT/infer/round2_orbit"
 
-if [ -f "$HOME/gd_env.sh" ]; then source "$HOME/gd_env.sh"; fi
+if [ -f "$HOME/gd_env.sh" ]; then
+  set +u  # conda activate 里可能引用未定义的 CONDA_PREFIX；set -u 下会报 unbound variable
+  source "$HOME/gd_env.sh"
+  set -u
+fi
 mkdir -p "$LOG_DIR" "$OUT_BASE"
 cd "$REPO_DIR"
 
