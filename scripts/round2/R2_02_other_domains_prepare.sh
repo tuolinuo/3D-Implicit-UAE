@@ -13,6 +13,7 @@ GPU="${GPU:-0}"
 DOMAINS="${DOMAINS:-sciart matrixcity whu_omvs}"
 LIMIT="${LIMIT:-12}"          # 0 = full domain
 WORKERS="${WORKERS:-4}"
+MIN_G="${MIN_G:-}"           # 可选：覆盖 min-gaussians 阈值（sciart 候选全 <5000 时可用 MIN_G=1000）
 LOG_DIR="$GD_ROOT/logs"
 AUDIT_DIR="$GD_ROOT/reports/sparse_audit"
 
@@ -39,6 +40,7 @@ for d in $DOMAINS; do
   echo "--- prepare $d -> $GD_ROOT/v4_$d ---"
   ARGS=(prepare --root "$V4_ROOT" --dataset "$d" --out "$GD_ROOT/v4_$d" --workers "$WORKERS" --dedup-policy disambiguate)
   if [ "$LIMIT" -gt 0 ]; then ARGS+=(--limit "$LIMIT"); fi
+  if [ -n "$MIN_G" ]; then ARGS+=(--min-gaussians "$MIN_G"); fi
   bash scripts/gdit.sh "${ARGS[@]}" 2>&1 | tee "$LOG_DIR/round2_02_prepare_${d}.log"
   echo "--- latents $d ---"
   CUDA_VISIBLE_DEVICES="$GPU" bash scripts/gdit.sh latents --out "$GD_ROOT/v4_$d" \

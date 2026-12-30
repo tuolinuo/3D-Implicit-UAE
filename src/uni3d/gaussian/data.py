@@ -344,37 +344,65 @@ def prepare(a):
 
     entries.sort(key=lambda pair: (pair[0]["gs_key"], pair[1]))
     limit = getattr(a, "limit", None)
+    full_by_split = {}
+    quota = None
     if limit:
-        n = dict(test=max(1, limit // 5), val=max(1, limit // 10))
-        n["train"] = max(1, limit - n["test"] - n["val"])
-        entries = [
-            pair
-            for s in SPLITS
-            for pair in sorted(
+        quota = dict(test=max(1, limit // 5), val=max(1, limit // 10))
+        quota["train"] = max(1, limit - quota["test"] - quota["val"])
+        full_by_split = {
+            s: sorted(
                 (pair for pair in entries if splits[pair[0]["gs_key"]] == s),
-                key=lambda pair: -pair[0].get("count", 0),
-            )[: n[s]]
-        ]
+                key=lambda pair: -(pair[0].get("count") or 0),
+            )
+            for s in SPLITS
+        }
+        entries = [pair for s in SPLITS for pair in full_by_split[s][: quota[s]]]
 
     (out / "tmp").mkdir(parents=True, exist_ok=True)
-    jobs = []
-    for r, sid in entries:
+
+    def _job_of(pair):
+        r, sid = pair
         domain = r["gs_key"].split("/")[0]
         min_rows = resolve_min_gaussians(domain, override=min_override)
-        jobs.append((r, sid, root, out, min_rows))
+        return (r, sid, root, out, min_rows)
 
+    jobs = [_job_of(pair) for pair in entries]
     workers = getattr(a, "workers", 4)
     status = {}
-    if workers <= 1:
-        for i, job in enumerate(jobs):
-            sid, st = work(job)
-            status[sid] = st
-            print(f"[{i + 1}/{len(jobs)}] {sid} {st}", flush=True)
-    else:
-        with mp.get_context("spawn").Pool(workers) as pool:
-            for i, (sid, st) in enumerate(pool.imap_unordered(work, jobs)):
+
+    def _run_jobs(job_list):
+        if workers <= 1:
+            for i, job in enumerate(job_list):
+                sid, st = work(job)
                 status[sid] = st
-                print(f"[{i + 1}/{len(jobs)}] {sid} {st}", flush=True)
+                print(f"[{i + 1}/{len(job_list)}] {sid} {st}", flush=True)
+        else:
+            with mp.get_context("spawn").Pool(workers) as pool:
+                for i, (sid, st) in enumerate(pool.imap_unordered(work, job_list)):
+                    status[sid] = st
+                    print(f"[{i + 1}/{len(job_list)}] {sid} {st}", flush=True)
+
+    _run_jobs(jobs)
+
+    if quota is not None:
+        # --limit 是试点配额：若某 split 按 index count 排序的头部候选其实是稀疏瓦片
+        # （真实 PLY 行数 < 阈值，work() 返回 sparse），就依次试该 split 的下一个候选，
+        # 直到凑够 quota[s] 个 ok 或候选用完。避免 sciart 的 test 候选恰好全是稀疏时直接失败。
+        scheduled = {sid for _, sid, *_ in jobs}
+        for s in SPLITS:
+            ok_count = sum(1 for r, sid in entries if splits[r["gs_key"]] == s and status.get(sid) == "ok")
+            pool = [p for p in full_by_split[s] if p[1] not in scheduled]
+            while ok_count < quota[s] and pool:
+                need = quota[s] - ok_count
+                batch = pool[:need]
+                pool = pool[need:]
+                scheduled.update(p[1] for p in batch)
+                entries.extend(batch)
+                new_jobs = [_job_of(p) for p in batch]
+                jobs.extend(new_jobs)
+                print(f"[limit-fallback] split={s} trying {len(batch)} more candidate(s) (need {need})", flush=True)
+                _run_jobs(new_jobs)
+                ok_count = sum(1 for r, sid in entries if splits[r["gs_key"]] == s and status.get(sid) == "ok")
 
     failed = [k for k, v in status.items() if v.startswith("failed")]
     (out / "splits").mkdir(parents=True, exist_ok=True)
