@@ -236,7 +236,9 @@ def finetune_vae(a) -> None:
 
     decoder_only = False if getattr(a, "full_vae", False) else bool(getattr(a, "decoder_only", True))
     init = Path(a.init) if getattr(a, "init", None) else WEIGHTS / "GaussianVAE"
-    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # torch.cuda.set_device() rejects an index-less torch.device("cuda");
+    # CUDA_VISIBLE_DEVICES already selects the physical GPU, so use local index 0.
+    dev = torch.device("cuda", torch.cuda.current_device()) if torch.cuda.is_available() else torch.device("cpu")
     if dev.type == "cuda":
         torch.cuda.set_device(dev)
 
